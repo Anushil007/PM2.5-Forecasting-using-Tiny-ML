@@ -47,14 +47,9 @@ Nepal-Air-Quality-Monitoring/
 │   ├── task6_lalitpur_hourly.csv
 │   ├── task6_pokhara_hourly.csv
 │   ├── task6_weather_grid_cells.csv
-│   ├── task6_data_dictionary.csv
 │   ├── task6_final_inputs.csv
 │   ├── task6_final_configs.csv
 │   ├── task6_heldout_predictions.csv
-│   └── results/
-│       ├── task6_seed_results.csv
-│       ├── task6_spatial_transfer_direct.csv
-│       └── task6_spatial_transfer_weather_seeds.csv
 │
 ├── notebooks/
 │   ├── Data_Acquisition.ipynb
