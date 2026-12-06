@@ -174,9 +174,9 @@ Column counts include the `datetime_utc` index column. The index is a complete h
 | `pm25_filled` | all | PM2.5 with missing hours reconstructed; identical to `pm25_original` at the 10,981 observed hours |
 | `status` | all | Combined file: `observed`, `reconstructed_linear`, `reconstructed_network`, `reconstructed_long`. Method files: `observed`, `reconstructed`, `reconstructed_long` |
 | `gap_length` | method files | Length (h) of the real gap containing the hour; 0 for observed hours |
-| `thin_context` | all | `True` if another real gap lies within 48 h of the gap, so less observed context was available |
+| `thin_context` | all | `True` if another real gap lies within 48 h of the gap, so less observed context was available (combined file: set only for network-filled gaps) |
 | `floor_applied` | BiGRU file | `True` for the one hour (26 Sep 2026, 21:00 UTC) where a negative BiGRU estimate was set to the lowest observed value (0.31 µg/m³) |
-| `season` | all | Nepal-time season (winter, pre-monsoon, monsoon, post-monsoon) |
+| `season` | all | Nepal-time season (Winter, Pre-monsoon, Monsoon, Post-monsoon) |
 | `split` | all | Partition used in the reconstruction experiments (`train`, `val`, `test`, `buffer`) |
 
 Reconstructed values are model estimates, not measurements. `pm25_original` and `status` must be used to keep observed and reconstructed values distinguishable. The 81 h outage in September 2026 exceeds the gap lengths tested (72 h) and is flagged `reconstructed_long`, with no accuracy claim.
