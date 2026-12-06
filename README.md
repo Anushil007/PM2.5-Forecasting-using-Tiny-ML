@@ -2,7 +2,7 @@
 
 ## Overview
 
-This repository contains the datasets, data acquisition code, and exploratory data analysis (EDA) for an MSc project focused on developing a local air-quality monitoring and forecasting station for Nepal.
+This repository contains the datasets, data acquisition code, exploratory data analysis (EDA), and reconstruction of missing PM2.5 observations for an MSc project focused on developing a local air-quality monitoring and forecasting station for Nepal.
 
 The project uses ground-based air-quality observations from OpenAQ monitoring locations, supplemented by meteorological data from Open-Meteo and atmospheric estimates from the Copernicus Atmosphere Monitoring Service (CAMS).
 
@@ -10,7 +10,7 @@ Hadigaun, Kathmandu, is the primary monitoring location. The project also uses o
 
 The broader project aims to integrate air-quality monitoring, meteorological information, machine-learning-based forecasting, and deployment on a resource-constrained edge device.
 
-**Current repository scope:** data acquisition, dataset preparation, data quality assessment, and exploratory analysis. Forecasting model development and edge deployment are subsequent project stages.
+**Current repository scope:** data acquisition, dataset preparation, data quality assessment, exploratory analysis, and reconstruction of the missing Hadigaun PM2.5 hours with bidirectional deep-learning models. Forecasting model development and edge deployment are subsequent project stages.
 
 ## Repository Structure
 
@@ -37,9 +37,19 @@ Nepal-Air-Quality-Monitoring/
 │   ├── master_hadigaun_curated.csv
 │   └── pokhara_curated.csv
 │
+├── reconstructed/
+│   ├── hadigaun_pm25_reconstructed.csv
+│   ├── hadigaun_pm25_recon_linear.csv
+│   ├── hadigaun_pm25_recon_arima_kalman.csv
+│   ├── hadigaun_pm25_recon_bigru.csv
+│   ├── hadigaun_pm25_recon_bilstm.csv
+│   ├── hadigaun_pm25_recon_brits.csv
+│   └── hadigaun_pm25_recon_ensemble.csv
+│
 ├── notebooks/
 │   ├── Data_Acquisition.ipynb
-│   └── EDA.ipynb
+│   ├── EDA.ipynb
+│   └── reconstruction.ipynb
 │
 ├── data_dictionary.xlsx
 ├── requirements.txt
@@ -106,11 +116,11 @@ The dataset contains:
 
 CAMS provides model-derived atmospheric estimates and has a substantially coarser spatial representation than the local monitoring stations. Aerosol optical depth is a column-integrated measure and is not directly equivalent to surface PM2.5 concentration.
 
-CAMS is therefore used for supplementary comparison and atmospheric context, not as a replacement for ground-based observations.
+CAMS is used for supplementary comparison and atmospheric context, and as a complementary regional input in the reconstruction models. It is not a replacement for ground-based observations.
 
 ## Dataset Organisation
 
-The repository separates source data, processed datasets, and analysis notebooks.
+The repository separates source data, processed datasets, reconstructed datasets, and analysis notebooks.
 
 ### `dataset/`
 
@@ -142,6 +152,35 @@ The two Hadigaun master datasets serve different purposes:
 
 The complete hourly dataset contains 11,409 records with no missing hourly timestamps. It provides a continuous meteorological time axis while preserving unavailable sensor observations as missing values rather than artificially filling them.
 
+### `reconstructed/`
+
+Contains the Hadigaun hourly PM2.5 series in which the 428 missing hours (3.75%, 84 gaps) have been reconstructed. These files are derived from `curated/hadigaun_complete_hourly.csv`. The curated files are not modified.
+
+| Dataset | Rows | Columns | Reconstruction method |
+|---|---:|---:|---|
+| `hadigaun_pm25_reconstructed.csv` | 11,409 | 7 | Combined product: linear interpolation for gaps of 1-2 h, BiGRU + BiLSTM ensemble for gaps of 3 h and longer |
+| `hadigaun_pm25_recon_linear.csv` | 11,409 | 8 | Linear interpolation for all gaps (reference) |
+| `hadigaun_pm25_recon_arima_kalman.csv` | 11,409 | 8 | ARIMA(2,1,1) with Kalman smoothing for all gaps |
+| `hadigaun_pm25_recon_bigru.csv` | 11,409 | 9 | BiGRU for all gaps (two seeds averaged) |
+| `hadigaun_pm25_recon_bilstm.csv` | 11,409 | 8 | BiLSTM for all gaps (two seeds averaged) |
+| `hadigaun_pm25_recon_brits.csv` | 11,409 | 8 | BRITS for all gaps (single run, literature reference) |
+| `hadigaun_pm25_recon_ensemble.csv` | 11,409 | 8 | Average of the BiGRU and BiLSTM models for all gaps |
+
+Column counts include the `datetime_utc` index column. The index is a complete hourly UTC timeline (1 July 2025 to 19 October 2026).
+
+| Column | Present in | Description |
+|---|---|---|
+| `pm25_original` | all | Original sensor PM2.5 (µg/m³); never altered; blank at the 428 missing hours |
+| `pm25_filled` | all | PM2.5 with missing hours reconstructed; identical to `pm25_original` at the 10,981 observed hours |
+| `status` | all | Combined file: `observed`, `reconstructed_linear`, `reconstructed_network`, `reconstructed_long`. Method files: `observed`, `reconstructed`, `reconstructed_long` |
+| `gap_length` | method files | Length (h) of the real gap containing the hour; 0 for observed hours |
+| `thin_context` | all | `True` if another real gap lies within 48 h of the gap, so less observed context was available |
+| `floor_applied` | BiGRU file | `True` for the one hour (26 Sep 2026, 21:00 UTC) where a negative BiGRU estimate was set to the lowest observed value (0.31 µg/m³) |
+| `season` | all | Nepal-time season (winter, pre-monsoon, monsoon, post-monsoon) |
+| `split` | all | Partition used in the reconstruction experiments (`train`, `val`, `test`, `buffer`) |
+
+Reconstructed values are model estimates, not measurements. `pm25_original` and `status` must be used to keep observed and reconstructed values distinguishable. The 81 h outage in September 2026 exceeds the gap lengths tested (72 h) and is flagged `reconstructed_long`, with no accuracy claim.
+
 ### `data_dictionary.xlsx`
 
 Provides the dataset inventory and variable-level reference information, including descriptions, units, data types, sources, and relevant processing notes.
@@ -151,6 +190,8 @@ It contains three sheets:
 - `Raw_Datasets`: Inventory and descriptions of the acquired and intermediate raw datasets.
 - `Curated_Datasets`: Inventory and descriptions of the processed datasets.
 - `Variable_Reference`: Variable-level definitions, units, data types, sources, and processing notes.
+
+The reconstructed datasets are also described in the data dictionary.
 
 ### `Data Preparation`
 
@@ -166,12 +207,28 @@ Key processing decisions include:
 - Invalid negative PM2.5 observations in the historical Embassy and Phora Durbar datasets are treated as missing values.
 - Zero readings in the Lalitpur and Pokhara datasets are retained.
 - The 72 leading CAMS records with missing values across all six atmospheric variables are excluded from the curated CAMS dataset.
-- Missing observations are not artificially filled through imputation or interpolation.
+- Missing observations in the curated datasets are not artificially filled through imputation or interpolation. Reconstructed values exist only in the separate `reconstructed/` datasets and are flagged.
 - Boundary layer height gaps are retained as missing values.
 - `master_hadigaun_curated.csv` is formed by joining meteorological observations onto Hadigaun sensor timestamps. Weather-only timestamps do not create additional station records.
 - `hadigaun_complete_hourly.csv` uses the complete hourly weather timeline as its reference and left-joins Hadigaun sensor observations. Sensor variables remain blank where observations are unavailable.
 
 Further details about transformations and variable definitions are provided in `data_dictionary.xlsx` and the EDA notebook.
+
+## Reconstruction of Missing PM2.5
+
+The reconstruction stage fills the 428 missing hourly PM2.5 values at Hadigaun and identifies which inputs are worth carrying to the forecasting stage. Reconstruction is retrospective: observations on both sides of a gap may be used.
+
+**Design.**
+- The record was split into TRAIN, VALIDATION and TEST inside each Nepal-time season block (70/15/15, with 120 h buffers), before any artificial gap was created. All four seasons are represented in TEST.
+- Artificial gaps of 1, 3, 6, 12, 24, 48 and 72 h were created in genuine observations (534 fixed TEST gaps). PM2.5 is visible to every method only within 48 h on each side of the gap; weather and CAMS are visible throughout.
+- Baselines: linear interpolation, PCHIP, and ARIMA(2,1,1) with Kalman smoothing. Models: BiGRU, BiLSTM (one bidirectional layer, 64 units per direction, predicting a gated correction to linear interpolation) and BRITS.
+- Input configurations: A (PM2.5 and mask), B (+ Open-Meteo weather), C (+ hourly CAMS PM2.5), D (+ CAMS indicators and local CAMS-sensor difference), and a lean selected set E.
+
+**Headline results (TEST MAE, µg/m³).** Pooled over 534 gaps: linear interpolation 8.0, ARIMA/Kalman 7.8, BiGRU and BiLSTM with configuration E 5.8, BRITS 7.1. For 12 to 48 h gaps, the E networks reach 6.7 to 7.9 against 10.8 to 11.6 for linear interpolation. For 1 h gaps, linear interpolation is as accurate as the networks. The benefit of weather and CAMS is concentrated in winter. Reconstructions are smoothed, and high-pollution episodes are underestimated.
+
+**Selected inputs (configuration E).** PM2.5 with its observation mask; hourly CAMS PM2.5; hourly temperature, relative humidity, precipitation, cloud cover, wind gusts and mean sea-level pressure; precipitation sums over 3 and 7 days, 7-day cloud cover and temperature means, 3-day gust mean, and CAMS 24 h and 7-day means. These were selected for reconstruction and are to be re-evaluated against a lagged-PM2.5 baseline in the forecasting stage.
+
+**Limitations.** The record covers about one annual cycle, so each season is a single realisation. Few independent long gaps are available (13 at 72 h). Design choices were made on validation gaps. BRITS is a compact single-run reference implementation. Further details are in the notebook and the project report.
 
 ## Notebooks
 
@@ -191,6 +248,17 @@ Contains the exploratory data analysis and dataset assessment, including:
 - Relationships between air quality and meteorological variables
 - Lag, persistence, and CAMS comparisons
 - High-pollution episode identification and analysis
+
+### 3. `reconstruction.ipynb`
+
+Contains the reconstruction of missing PM2.5 observations, including:
+
+- Season-wise TRAIN / VALIDATION / TEST partitioning and artificial-gap generation
+- Baselines (linear, PCHIP, ARIMA with Kalman smoothing)
+- Weather and CAMS feature construction (trailing windows, TRAIN-only scaling)
+- BiGRU, BiLSTM and BRITS training, input-configuration comparison (A to E) and ablation experiments
+- Evaluation by gap length and season (MAE, RMSE, relative error, bootstrap intervals), preservation of rapid changes and high-pollution episodes
+- Reconstruction of the real gaps and export of the files in `reconstructed/`
 
 ## Environment Setup
 
@@ -217,8 +285,11 @@ Open the notebooks from the `notebooks/` directory.
 
 - Ground-based observations, meteorological estimates, and CAMS estimates have different sources, measurement characteristics, and spatial representations. They should not be treated as interchangeable.
 - Particle-count measurements are retained as reported by the source; their magnitude and precise size interpretation should be considered alongside the source metadata.
-- Missing values are preserved where observations are unavailable rather than replaced with fabricated measurements.
+- Missing values are preserved in the curated datasets where observations are unavailable rather than replaced with fabricated measurements.
 - `hadigaun_complete_hourly.csv` provides complete hourly coverage across its recorded period. Missing sensor observations are preserved as blank values rather than imputed or interpolated.
 - The complete hourly dataset contains 11,409 hourly timestamps; this does not imply that sensor observations are available for every hour.
+- Reconstructed values in `reconstructed/` are model estimates and must not be treated as measurements. Forecasts should be evaluated only against observed values, and reconstructed hours should be identified with the `status` column.
+- A reconstructed value uses observations on both sides of its gap (up to 48 h after it), so it contains information from after the gap. This is acceptable for retrospective reconstruction but must be handled explicitly when the series is used for forecasting.
+- Reconstructions are smoothed and underestimate high-pollution episodes; they should not be used to quantify peak concentrations.
 - Exploratory relationships and correlations do not establish causation.
 - The current analysis does not constitute a validated forecasting model or a completed edge-deployment system.
