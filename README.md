@@ -13,7 +13,7 @@ The project uses ground-based observations from OpenAQ monitoring locations, sup
 ```text
 Nepal-Air-Quality-Monitoring/
 │
-├── dataset/                         raw and intermediate source data
+├── raw/                         raw and intermediate source data
 │   ├── raw_cams_hadigaun.csv
 │   ├── raw_data_durbar.csv
 │   ├── raw_data_embassy.csv
@@ -90,7 +90,7 @@ Supplementary data come from the [Open-Meteo Air Quality API](https://open-meteo
 
 ## Dataset Organisation
 
-### `dataset/`
+### `raw/`
 
 Acquired source datasets and the intermediate merged Hadigaun dataset. `raw_master_hadigaun_merged.csv` combines Hadigaun sensor observations with meteorological data and is not an untouched download.
 
